@@ -1,0 +1,6 @@
+[
+  {"rfc": "NHO190312AB1", "razon_social": "Nubecasa Hosting, S.A. de C.V.", "estatus": "activo"},
+  {"rfc": "GKC150820XY3", "razon_social": "Grupo Kálida Consultores, S.C.", "estatus": "activo"},
+  {"rfc": "DAN210101ZZ9", "razon_social": "Datavance Analytics, S.A.P.I. de C.V.", "estatus": "restringido", "motivo": "Observaciones en auditoría interna de proveedores (dato simulado)"},
+  {"rfc": "LVS200615QW4", "razon_social": "Lexia Voz Servicios, S.A. de C.V.", "estatus": "activo"}
+]
