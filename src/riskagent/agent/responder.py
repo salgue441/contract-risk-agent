@@ -36,7 +36,9 @@ def _finding_line(finding: Finding) -> str:
     return (
         f"- [{finding.severity.upper()}] {_clause_label(finding.clause)}: "
         f"{finding.recommendation} (Política {finding.policy_id} v{finding.policy_version} "
-        f"§{finding.policy_numeral})"
+        f"§{finding.policy_numeral})\n"
+        f"    Contrato: «{finding.contract_quote}»\n"
+        f"    Política: «{finding.policy_quote}»"
     )
 
 
