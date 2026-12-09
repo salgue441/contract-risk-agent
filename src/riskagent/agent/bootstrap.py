@@ -129,7 +129,7 @@ def build_runtime(
         router=RuleIntentRouter(),
         resolver=EntityResolver(store),
         judge=ContractJudge(llm, prompts, budget, counter, config.llm.max_output_tokens),
-        qa=PolicyQAService(llm, prompts, budget, counter),
+        qa=PolicyQAService(llm, prompts, budget, counter, config.llm.max_output_tokens),
         registry=registry,
         cost_of=_cost_function(config),
         top_k_policies=config.retrieval.top_k_policies,

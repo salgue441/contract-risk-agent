@@ -5,14 +5,14 @@ llm:
     model: claude-sonnet-5-5
     timeout_s: 30
     # Set current prices (USD per million tokens) to get cost estimates; null = unknown.
-    input_price_per_mtok: null
-    output_price_per_mtok: null
+    input_price_per_mtok: 2.00
+    output_price_per_mtok: 10.00
   fallback:
     provider: anthropic
     model: claude-haiku-5-5
     timeout_s: 30
-    input_price_per_mtok: null
-    output_price_per_mtok: null
+    input_price_per_mtok: 0.10
+    output_price_per_mtok: 0.50
   max_retries: 1
   backoff_s: 1.0
   max_output_tokens: 2048
