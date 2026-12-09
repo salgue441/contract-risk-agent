@@ -58,6 +58,15 @@ class PgChunkStore:
         self._create_schema()
 
     def _create_schema(self) -> None:
+        # A table created for another embedding size cannot take these vectors: drop it (and the
+        # source hashes, so everything is re-ingested with the new embedder).
+        existing = self._conn.execute(
+            "SELECT atttypmod FROM pg_attribute "
+            "WHERE attrelid = to_regclass('chunks') AND attname = 'embedding'"
+        ).fetchone()
+        if existing is not None and existing[0] != self._dimensions:
+            self._conn.execute("DROP TABLE IF EXISTS chunks")
+            self._conn.execute("DROP TABLE IF EXISTS sources")
         self._conn.execute(
             f"""
             CREATE TABLE IF NOT EXISTS chunks (

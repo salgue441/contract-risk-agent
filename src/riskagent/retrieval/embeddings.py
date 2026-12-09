@@ -5,9 +5,11 @@ from __future__ import annotations
 import hashlib
 import math
 from collections.abc import Sequence
-from typing import Any, Protocol
+from typing import Protocol
 
-from riskagent.config import EmbeddingConfig
+import httpx
+
+from riskagent.config import EmbeddingConfig, OllamaConfig
 from riskagent.textutil import fold, tokenize
 
 
@@ -61,36 +63,91 @@ class HashingEmbedder:
         vector[number % self.dimensions] += sign * weight
 
 
-class FastEmbedEmbedder:
-    """Local multilingual model through fastembed (``pip install riskagent[embeddings]``)."""
+class OllamaEmbedder:
+    """Embeddings from a local Ollama server (``/api/embed``, batched)."""
 
-    def __init__(self, model: str, dimensions: int) -> None:
-        try:
-            from fastembed import TextEmbedding
-        except ImportError as error:  # pragma: no cover - depends on optional extra
-            raise EmbedderUnavailableError(
-                "fastembed is not installed; install riskagent[embeddings] "
-                "or set embeddings.provider to 'hashing'"
-            ) from error
+    def __init__(
+        self,
+        model: str,
+        dimensions: int,
+        *,
+        base_url: str = "http://localhost:11434",
+        timeout_s: float = 120.0,
+        batch_size: int = 32,
+        client: httpx.Client | None = None,
+    ) -> None:
         self.dimensions = dimensions
         self._name = model
-        self._is_e5 = "e5" in model.lower()
-        self._model: Any = TextEmbedding(model_name=model)  # pragma: no cover
+        self._base_url = base_url.rstrip("/")
+        self._url = f"{self._base_url}/api/embed"
+        self._timeout_s = timeout_s
+        self._batch_size = max(1, batch_size)
+        self._client = client or httpx.Client()
 
     @property
     def model_id(self) -> str:
-        return f"fastembed-{self._name}"
+        return f"ollama-{self._name}"
 
-    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:  # pragma: no cover
-        prefix = "passage: " if self._is_e5 else ""
-        return [[float(x) for x in v] for v in self._model.embed([prefix + t for t in texts])]
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), self._batch_size):
+            vectors.extend(self._embed_batch(list(texts[start : start + self._batch_size])))
+        return vectors
 
-    def embed_query(self, text: str) -> list[float]:  # pragma: no cover
-        prefix = "query: " if self._is_e5 else ""
-        return [float(x) for x in next(iter(self._model.embed([prefix + text])))]
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed_batch([text])[0]
+
+    def _embed_batch(self, batch: list[str]) -> list[list[float]]:
+        try:
+            response = self._client.post(
+                self._url, json={"model": self._name, "input": batch}, timeout=self._timeout_s
+            )
+        except httpx.TimeoutException as error:
+            raise EmbedderUnavailableError(
+                f"Ollama embeddings timed out after {self._timeout_s}s at {self._url}; "
+                "raise embeddings.timeout_s (the first call loads the model)"
+            ) from error
+        except httpx.HTTPError as error:
+            raise EmbedderUnavailableError(
+                f"cannot reach Ollama at {self._base_url} ({error or type(error).__name__}); "
+                "start it with `ollama serve`, set OLLAMA_BASE_URL, or use "
+                "embeddings.provider 'hashing'"
+            ) from error
+        if response.status_code == 404:
+            raise EmbedderUnavailableError(
+                f"embedding model '{self._name}' is not available in Ollama; "
+                f"run `ollama pull {self._name}`"
+            )
+        if response.status_code >= 400:
+            raise EmbedderUnavailableError(
+                f"Ollama embeddings failed with HTTP {response.status_code}: {response.text[:300]}"
+            )
+        try:
+            vectors = [[float(x) for x in v] for v in response.json()["embeddings"]]
+        except (ValueError, KeyError, TypeError) as error:
+            raise EmbedderUnavailableError(
+                f"unexpected Ollama embeddings response: {response.text[:200]}"
+            ) from error
+        if len(vectors) != len(batch):
+            raise EmbedderUnavailableError(
+                f"Ollama returned {len(vectors)} embeddings for {len(batch)} inputs"
+            )
+        for vector in vectors:
+            if len(vector) != self.dimensions:
+                raise EmbedderUnavailableError(
+                    f"model '{self._name}' returned {len(vector)}-dimensional vectors but "
+                    f"embeddings.dimensions is {self.dimensions}; fix the config"
+                )
+        return vectors
 
 
-def build_embedder(config: EmbeddingConfig) -> Embedder:
+def build_embedder(config: EmbeddingConfig, ollama: OllamaConfig | None = None) -> Embedder:
     if config.provider == "hashing":
         return HashingEmbedder(config.dimensions)
-    return FastEmbedEmbedder(config.model, config.dimensions)
+    return OllamaEmbedder(
+        config.model,
+        config.dimensions,
+        base_url=(ollama or OllamaConfig()).base_url,
+        timeout_s=config.timeout_s,
+        batch_size=config.batch_size,
+    )

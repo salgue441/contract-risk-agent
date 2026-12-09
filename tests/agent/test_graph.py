@@ -28,6 +28,7 @@ def responses(data_dir: Path) -> dict[str, str]:
 def make(data_dir: Path, responses: dict[str, str]):  # type: ignore[no-untyped-def]
     def _make(llm: Any = None) -> SimpleNamespace:
         config = AppConfig(data_dir=data_dir, prompts_dir=data_dir.parent / "config" / "prompts")
+        config.embeddings.provider = "hashing"
         llm = llm or MockLLM(responses)
         approvals = InMemoryApprovalStore()
         collector = CollectingTraceWriter()

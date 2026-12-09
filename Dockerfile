@@ -3,11 +3,9 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 
-# Set EXTRAS=embeddings to bake the multilingual embedding model dependency into the image.
-ARG EXTRAS=""
 COPY pyproject.toml ./
 COPY src ./src
-RUN pip install ".${EXTRAS:+[$EXTRAS]}"
+RUN pip install .
 
 COPY config ./config
 COPY data ./data

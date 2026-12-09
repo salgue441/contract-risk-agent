@@ -14,6 +14,7 @@ def client(data_dir: Path) -> TestClient:
     config = AppConfig(data_dir=data_dir, prompts_dir=data_dir.parent / "config" / "prompts")
     config.llm.primary = config.llm.primary.model_copy(update={"provider": "mock"})
     config.llm.fallback = None
+    config.embeddings.provider = "hashing"
     runtime = build_runtime(config, {}, writer=CollectingTraceWriter())
     return TestClient(create_app(runtime, reviewer_key="secret"))
 
@@ -72,6 +73,7 @@ def test_decisions_are_disabled_without_a_configured_key(data_dir: Path) -> None
     config = AppConfig(data_dir=data_dir, prompts_dir=data_dir.parent / "config" / "prompts")
     config.llm.primary = config.llm.primary.model_copy(update={"provider": "mock"})
     config.llm.fallback = None
+    config.embeddings.provider = "hashing"
     app = create_app(build_runtime(config, {}, writer=CollectingTraceWriter()), reviewer_key=None)
     response = TestClient(app).get("/approvals", headers={"X-Reviewer-Key": ""})
     assert response.status_code == 503

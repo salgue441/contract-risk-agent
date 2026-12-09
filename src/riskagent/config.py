@@ -12,17 +12,23 @@ from pydantic import BaseModel, Field
 
 
 class ModelSpec(BaseModel):
-    provider: Literal["anthropic", "mock"] = "anthropic"
-    model: str = "claude-sonnet-5-5"
-    timeout_s: float = 30.0
-    # Prices in USD per million tokens. Leave null until set; cost is then reported as unknown.
-    input_price_per_mtok: float | None = None
-    output_price_per_mtok: float | None = None
+    provider: Literal["ollama", "anthropic", "mock"] = "ollama"
+    model: str = "qwen3:8b"
+    timeout_s: float = 120.0
+    # Prices in USD per million tokens. Local models cost 0.0; null means unknown.
+    input_price_per_mtok: float | None = 0.0
+    output_price_per_mtok: float | None = 0.0
+
+
+class OllamaConfig(BaseModel):
+    base_url: str = "http://localhost:11434"
+    # Ollama's default context is small and silently truncates prompts.
+    num_ctx: int = 8192
 
 
 class LLMConfig(BaseModel):
     primary: ModelSpec = Field(default_factory=ModelSpec)
-    fallback: ModelSpec | None = Field(default_factory=lambda: ModelSpec(model="claude-haiku-5-5"))
+    fallback: ModelSpec | None = Field(default_factory=lambda: ModelSpec(model="granite3.3:8b"))
     max_retries: int = 1
     backoff_s: float = 1.0
     max_output_tokens: int = 2048
@@ -39,9 +45,11 @@ class ContextConfig(BaseModel):
 
 
 class EmbeddingConfig(BaseModel):
-    provider: Literal["fastembed", "hashing"] = "hashing"
-    model: str = "intfloat/multilingual-e5-small"
-    dimensions: int = 384
+    provider: Literal["ollama", "hashing"] = "ollama"
+    model: str = "bge-m3"
+    dimensions: int = 1024
+    timeout_s: float = 120.0
+    batch_size: int = 32
 
 
 class StoreConfig(BaseModel):
@@ -51,6 +59,7 @@ class StoreConfig(BaseModel):
 
 class AppConfig(BaseModel):
     llm: LLMConfig = Field(default_factory=LLMConfig)
+    ollama: OllamaConfig = Field(default_factory=OllamaConfig)
     retrieval: RetrievalConfig = Field(default_factory=RetrievalConfig)
     context: ContextConfig = Field(default_factory=ContextConfig)
     embeddings: EmbeddingConfig = Field(default_factory=EmbeddingConfig)
@@ -72,6 +81,12 @@ def load_config(path: Path | None = None, env: Mapping[str, str] | None = None) 
     if env.get("LLM_MODE") == "mock":
         config.llm.primary = config.llm.primary.model_copy(update={"provider": "mock"})
         config.llm.fallback = None
+        # Offline runs must not need Ollama for embeddings either.
+        config.embeddings.provider = "hashing"
+    if env.get("EMBEDDINGS_PROVIDER"):
+        config.embeddings.provider = env["EMBEDDINGS_PROVIDER"]  # type: ignore[assignment]
+    if env.get("OLLAMA_BASE_URL"):
+        config.ollama.base_url = env["OLLAMA_BASE_URL"]
     if env.get("RISKAGENT_DATA_DIR"):
         config.data_dir = Path(env["RISKAGENT_DATA_DIR"])
     if env.get("RISKAGENT_TRACES_DIR"):

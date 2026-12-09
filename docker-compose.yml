@@ -15,20 +15,19 @@ services:
   app:
     build:
       context: .
-      args:
-        EXTRAS: ${EXTRAS:-}
     depends_on:
       db:
         condition: service_healthy
     environment:
       STORE: pgvector
       DATABASE_URL: postgresql://riskagent:riskagent@db:5432/riskagent
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       LLM_MODE: ${LLM_MODE:-}
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
       REVIEWER_API_KEY: ${REVIEWER_API_KEY:-}
       RISKAGENT_TRACES_DIR: /traces
     volumes: ["traces:/traces"]
     ports: ["8000:8000"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
 
 volumes:
   pgdata:

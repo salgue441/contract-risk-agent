@@ -104,7 +104,7 @@ def build_runtime(
     store: ChunkStore | None = None,
     embedder: Embedder | None = None,
 ) -> AgentRuntime:
-    embedder = embedder or build_embedder(config.embeddings)
+    embedder = embedder or build_embedder(config.embeddings, config.ollama)
     store = store or build_store(config)
     approvals = approvals or InMemoryApprovalStore()
     registry = build_default_registry(config.data_dir / "proveedores.json", approvals)
@@ -117,7 +117,7 @@ def build_runtime(
         mock = None
         if config.llm.primary.provider == "mock":
             mock = MockLLM(json.loads(_mock_path(config).read_text(encoding="utf-8")))
-        llm = build_llm(config.llm, env, mock)
+        llm = build_llm(config.llm, env, mock, config.ollama)
 
     prompts = PromptLoader(config.prompts_dir, config.prompts_version)
     counter = ApproxTokenCounter()

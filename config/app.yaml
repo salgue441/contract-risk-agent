@@ -1,21 +1,32 @@
-# Application configuration. Env overrides: LLM_MODE=mock, STORE, DATABASE_URL.
+# Application configuration. Env overrides: LLM_MODE=mock (also forces hashing embeddings),
+# EMBEDDINGS_PROVIDER=hashing|ollama, OLLAMA_BASE_URL, STORE, DATABASE_URL.
 llm:
   primary:
-    provider: anthropic
-    model: claude-sonnet-5-5
-    timeout_s: 30
-    # Set current prices (USD per million tokens) to get cost estimates; null = unknown.
-    input_price_per_mtok: 2.00
-    output_price_per_mtok: 10.00
+    provider: ollama
+    model: qwen3:8b
+    timeout_s: 300       # local 8B on a 6 GB GPU: first call also loads the model
+    # List prices in USD per million tokens; local models cost 0.0 (null = cost unknown).
+    input_price_per_mtok: 0.0
+    output_price_per_mtok: 0.0
   fallback:
-    provider: anthropic
-    model: claude-haiku-5-5
-    timeout_s: 30
-    input_price_per_mtok: 0.10
-    output_price_per_mtok: 0.50
+    provider: ollama
+    model: granite3.3:8b
+    timeout_s: 300
+    input_price_per_mtok: 0.0
+    output_price_per_mtok: 0.0
+  # To use Anthropic instead (needs `pip install riskagent[anthropic]` and ANTHROPIC_API_KEY):
+  #   primary: {provider: anthropic, model: claude-sonnet-5-5, timeout_s: 60,
+  #             input_price_per_mtok: 2.00, output_price_per_mtok: 10.00}
+  #   fallback: {provider: anthropic, model: claude-haiku-5-5, timeout_s: 60,
+  #              input_price_per_mtok: 0.10, output_price_per_mtok: 0.50}
   max_retries: 1
   backoff_s: 1.0
-  max_output_tokens: 2048
+  # Cap on generated tokens per call (the JSON answer itself; thinking is disabled for Ollama).
+  max_output_tokens: 4000
+
+ollama:
+  base_url: http://localhost:11434   # env OLLAMA_BASE_URL overrides
+  num_ctx: 8192                      # context window; Ollama's default silently truncates prompts
 
 retrieval:
   top_k_policies: 3   # policies retrieved per contract clause
@@ -26,9 +37,11 @@ context:
   budget_tokens: 6000
 
 embeddings:
-  provider: hashing   # use "fastembed" for the real multilingual model
-  model: intfloat/multilingual-e5-small
-  dimensions: 384
+  provider: ollama    # "hashing" = dependency-free offline embedder (tests, LLM_MODE=mock)
+  model: bge-m3
+  dimensions: 1024
+  timeout_s: 120
+  batch_size: 32
 
 store:
   kind: memory        # "pgvector" with DATABASE_URL (docker compose)

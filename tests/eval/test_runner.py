@@ -13,6 +13,7 @@ def runtime(data_dir: Path) -> AgentRuntime:
     config = AppConfig(data_dir=data_dir, prompts_dir=data_dir.parent / "config" / "prompts")
     config.llm.primary = config.llm.primary.model_copy(update={"provider": "mock"})
     config.llm.fallback = None
+    config.embeddings.provider = "hashing"
     return build_runtime(config, {}, writer=CollectingTraceWriter())
 
 
