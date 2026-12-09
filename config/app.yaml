@@ -46,4 +46,11 @@ embeddings:
 store:
   kind: memory        # "pgvector" with DATABASE_URL (docker compose)
 
+review:
+  # clause: one model call per clause against the policies retrieved for that clause (small,
+  #   focused prompts; a failing call only loses that clause). Right for small local models.
+  # contract: one call with the whole contract and all retrieved policies (fewer calls; needs a
+  #   model that handles long inputs and many simultaneous findings).
+  mode: clause
+
 prompts_version: v1

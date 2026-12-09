@@ -1,5 +1,8 @@
 from pathlib import Path
 
+import pytest
+from pydantic import ValidationError
+
 from riskagent.config import load_config
 
 YAML = """
@@ -75,3 +78,17 @@ def test_shipped_config_defaults_to_ollama() -> None:
     assert config.llm.fallback is not None
     assert config.llm.fallback.provider == "ollama"
     assert config.embeddings.provider == "ollama"
+
+
+def test_review_mode_defaults_to_clause_and_can_be_switched(tmp_path: Path) -> None:
+    assert load_config(None, env={}).review.mode == "clause"
+    path = tmp_path / "app.yaml"
+    path.write_text("review: {mode: contract}\n", encoding="utf-8")
+    assert load_config(path, env={}).review.mode == "contract"
+
+
+def test_review_mode_rejects_unknown_values(tmp_path: Path) -> None:
+    path = tmp_path / "app.yaml"
+    path.write_text("review: {mode: paragraph}\n", encoding="utf-8")
+    with pytest.raises(ValidationError):
+        load_config(path, env={})

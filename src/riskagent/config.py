@@ -52,6 +52,21 @@ class EmbeddingConfig(BaseModel):
     batch_size: int = 32
 
 
+class ReviewConfig(BaseModel):
+    """How a contract review is split into model calls.
+
+    ``clause``: one call per clause, against the policies retrieved for that clause (small,
+    focused prompts; a failure only loses one clause). ``contract``: one call with the whole
+    contract and all retrieved policies (fewer calls; needs a model that copes with long input).
+    """
+
+    mode: Literal["clause", "contract"] = "clause"
+    # Clause mode only: each finding proposed for a clause is put to the model once more, alone,
+    # as a yes/no decision against the single policy it cites; unconfirmed findings are dropped.
+    # Costs one short call per proposed finding; trades some recall risk for precision.
+    confirm_findings: bool = True
+
+
 class StoreConfig(BaseModel):
     kind: Literal["memory", "pgvector"] = "memory"
     database_url: str | None = None
@@ -64,6 +79,7 @@ class AppConfig(BaseModel):
     context: ContextConfig = Field(default_factory=ContextConfig)
     embeddings: EmbeddingConfig = Field(default_factory=EmbeddingConfig)
     store: StoreConfig = Field(default_factory=StoreConfig)
+    review: ReviewConfig = Field(default_factory=ReviewConfig)
     prompts_version: str = "v1"
     data_dir: Path = Path("data")
     prompts_dir: Path = Path("config/prompts")
