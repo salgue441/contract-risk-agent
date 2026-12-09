@@ -1,0 +1,36 @@
+# Application configuration. Env overrides: LLM_MODE=mock, STORE, DATABASE_URL.
+llm:
+  primary:
+    provider: anthropic
+    model: claude-sonnet-5-5
+    timeout_s: 30
+    # Set current prices (USD per million tokens) to get cost estimates; null = unknown.
+    input_price_per_mtok: null
+    output_price_per_mtok: null
+  fallback:
+    provider: anthropic
+    model: claude-haiku-5-5
+    timeout_s: 30
+    input_price_per_mtok: null
+    output_price_per_mtok: null
+  max_retries: 1
+  backoff_s: 1.0
+  max_output_tokens: 2048
+
+retrieval:
+  top_k_policies: 3   # policies retrieved per contract clause
+  candidate_k: 10     # candidates per retriever before fusion
+  rrf_k: 60
+
+context:
+  budget_tokens: 6000
+
+embeddings:
+  provider: hashing   # use "fastembed" for the real multilingual model
+  model: intfloat/multilingual-e5-small
+  dimensions: 384
+
+store:
+  kind: memory        # "pgvector" with DATABASE_URL (docker compose)
+
+prompts_version: v1
