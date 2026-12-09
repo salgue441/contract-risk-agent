@@ -21,6 +21,14 @@ class JudgeOutput(BaseModel):
     findings: list[Finding] = Field(default_factory=list)
 
 
+class ConfirmVerdict(BaseModel):
+    """Second look at one proposed finding. ``comparacion`` comes first so the model compares the
+    two texts before it decides; it is not used downstream."""
+
+    comparacion: str  # required, so constrained decoding makes the model write it first
+    incumple: bool
+
+
 class PolicyAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -63,3 +71,6 @@ class AgentAnswer(BaseModel):
     pending_request_id: str | None = None
     rejected_findings: int = 0
     error: str | None = None
+    # True when part of the review could not be completed (e.g. a clause whose model call failed).
+    incomplete: bool = False
+    failed_clauses: list[str] = Field(default_factory=list)
