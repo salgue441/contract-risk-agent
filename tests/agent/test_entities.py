@@ -51,3 +51,35 @@ def test_no_match_and_no_history_gives_empty_entities(resolver: EntityResolver) 
 
 def test_generic_words_shared_by_every_contract_do_not_match(resolver: EntityResolver) -> None:
     assert resolver.resolve("el proveedor y el cliente de Legalario", None).contract_ids == ()
+
+
+def test_ids_of_any_shape_present_in_the_store_resolve() -> None:
+    import tempfile
+    from pathlib import Path
+
+    from riskagent.guards.injection import InjectionScanner
+    from riskagent.ingest.service import IngestService
+    from riskagent.retrieval.embeddings import HashingEmbedder
+    from riskagent.retrieval.memory_store import InMemoryChunkStore
+
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / "contracts"
+        folder.mkdir()
+        (Path(tmp) / "policies").mkdir()
+        for contract_id, party in [
+            ("NDA-01", "Zafiro Logistica"),
+            ("C-10A", "Opalo Sistemas"),
+            ("C-10", "Rubi Datos"),
+        ]:
+            (folder / f"{contract_id}.txt").write_text(
+                f"{contract_id} — Demo\nPartes: Legalario y {party}, S.A.\nCláusula 1. Objeto. Algo.\n",
+                encoding="utf-8",
+            )
+        store = InMemoryChunkStore()
+        IngestService(store, HashingEmbedder(64), InjectionScanner()).ingest_dir(Path(tmp))
+    resolver = EntityResolver(store)
+    assert resolver.resolve("riesgos del nda-01", None).contract_ids == ("NDA-01",)
+    assert resolver.resolve("revisa C-10A y luego C-10", None).contract_ids == ("C-10A", "C-10")
+    assert resolver.resolve("revisa C-10.", None).contract_ids == ("C-10",)
+    assert resolver.resolve("¿y lo de Opalo?", None).contract_ids == ("C-10A",)
+    assert resolver.resolve("política POL-02 vigente", None).contract_ids == ()
