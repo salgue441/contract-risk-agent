@@ -47,3 +47,10 @@ def test_contract_chunks_are_not_subject_to_validity_window() -> None:
 
 def test_filter_valid_keeps_only_chunks_in_force() -> None:
     assert filter_valid([V1, V2], date(2026, 12, 8)) == [V2]
+
+
+def test_policy_valid_from_a_future_date_is_not_used_before_it() -> None:
+    future = _policy(3, date(2027, 1, 1), None)
+    assert not is_valid_on(future, date(2026, 12, 31))
+    assert is_valid_on(future, date(2027, 1, 1))
+    assert filter_valid([V2, future], date(2026, 12, 31)) == [V2]
