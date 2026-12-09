@@ -1,4 +1,4 @@
-"""Command line entry point: ``riskagent ask|chat|ingest|eval``."""
+"""Command line entry point: ``riskagent ask|chat|ingest|add|eval``."""
 
 from __future__ import annotations
 
@@ -9,10 +9,16 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from riskagent.agent.bootstrap import AgentRuntime, build_runtime
+from riskagent.agent.bootstrap import AgentRuntime, build_runtime, build_store
 from riskagent.agent.models import AgentAnswer
 from riskagent.config import load_config
 from riskagent.eval.runner import run_eval
+from riskagent.guards.injection import InjectionScanner
+from riskagent.ingest.documents import DocumentError, add_document
+from riskagent.ingest.service import IngestReport, IngestService
+from riskagent.retrieval.embeddings import build_embedder
+from riskagent.tools.approval import InMemoryApprovalStore
+from riskagent.tools.defaults import build_default_registry
 
 
 def _runtime(env: Mapping[str, str]) -> AgentRuntime:
@@ -59,6 +65,63 @@ def _cmd_ingest(_: argparse.Namespace, env: Mapping[str, str]) -> int:
     print(f"removed: {', '.join(first.removed) or '-'}")
     print(f"chunks: {first.chunk_count}")
     print(f"flagged (injection_suspect): {', '.join(first.flagged) or '-'}")
+    _print_problems(first)
+    return 1 if first.errors else 0
+
+
+def _print_problems(report: IngestReport) -> None:
+    for source, message in report.errors.items():
+        print(f"ERROR {source}: {message}")
+    for warning in report.warnings:
+        print(f"WARNING {warning}")
+
+
+def _cmd_add(args: argparse.Namespace, env: Mapping[str, str]) -> int:
+    """Copy a policy or contract into the data folder, index it and show what was understood."""
+    path = Path(args.path)
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"ERROR cannot read {path}: {exc}", file=sys.stderr)
+        return 2
+    config = load_config(Path(env.get("RISKAGENT_CONFIG", "config/app.yaml")), env)
+    service = IngestService(
+        build_store(config),
+        build_embedder(config.embeddings),
+        InjectionScanner(
+            build_default_registry(
+                config.data_dir / "proveedores.json", InMemoryApprovalStore()
+            ).names()
+        ),
+    )
+    try:
+        result = add_document(
+            config.data_dir,
+            path.name,
+            text,
+            args.kind,
+            lambda: service.ingest_dir(config.data_dir),
+        )
+    except DocumentError as exc:
+        print(f"ERROR {exc}", file=sys.stderr)
+        return 1
+    report = result.report
+    state = "replaced" if result.replaced else "new"
+    print(f"added: {result.source} ({state}) -> {result.path}")
+    if result.summary:
+        print(f"understood: {result.summary.describe()}")
+    if result.source in report.indexed:
+        print("status: indexed")
+    elif result.source in report.skipped:
+        print("status: skipped (already indexed with the same content)")
+    doc_id = result.summary.doc_id if result.summary else ""
+    flagged = [ref for ref in report.flagged if ref.rsplit("/", 1)[0] == doc_id]
+    print(f"flagged (injection_suspect): {', '.join(flagged) or '-'}")
+    print(
+        f"index: {len(report.indexed)} indexed, {len(report.skipped)} skipped, "
+        f"{len(report.removed)} removed, {report.chunk_count} chunks written"
+    )
+    _print_problems(report)
     return 0
 
 
@@ -109,6 +172,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     ingest = sub.add_parser("ingest", help="index policies and contracts (incremental)")
     ingest.set_defaults(func=_cmd_ingest)
+
+    add = sub.add_parser("add", help="add a policy or contract file and index it")
+    add.add_argument("path", help="path of a .md/.txt policy or contract")
+    add.add_argument("--kind", choices=["policy", "contract"], default=None)
+    add.set_defaults(func=_cmd_add)
 
     evaluate = sub.add_parser("eval", help="run the golden set")
     evaluate.add_argument("--llm", choices=["mock", "real"], default=None)

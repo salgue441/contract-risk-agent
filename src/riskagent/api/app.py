@@ -4,6 +4,7 @@ that is the one human-only capability in the system."""
 from __future__ import annotations
 
 import hmac
+import threading
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -11,6 +12,13 @@ from pydantic import BaseModel, Field
 
 from riskagent.agent.bootstrap import AgentRuntime
 from riskagent.agent.models import AgentAnswer
+from riskagent.ingest.documents import (
+    MAX_DOCUMENT_BYTES,
+    DocSummary,
+    DocumentError,
+    add_document,
+)
+from riskagent.ingest.service import IngestReport
 from riskagent.tools.approval import ApprovalRequest, ApprovalStatus
 
 
@@ -22,6 +30,40 @@ class AskRequest(BaseModel):
 class DecisionRequest(BaseModel):
     status: Literal["approved", "rejected"]
     decided_by: str = Field(min_length=1, max_length=128)
+
+
+class DocumentRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=128)
+    text: str = Field(min_length=1, max_length=MAX_DOCUMENT_BYTES)
+    kind: Literal["policy", "contract"] | None = None
+
+
+def report_payload(report: IngestReport) -> dict[str, Any]:
+    return {
+        "indexed": report.indexed,
+        "skipped": report.skipped,
+        "removed": report.removed,
+        "flagged": report.flagged,
+        "errors": report.errors,
+        "warnings": report.warnings,
+        "chunks": report.chunk_count,
+    }
+
+
+def document_payload(summary: DocSummary | None) -> dict[str, Any] | None:
+    if summary is None:
+        return None
+    return {
+        "kind": summary.kind,
+        "id": summary.doc_id,
+        "title": summary.title,
+        "chunks": summary.chunks,
+        "version": summary.version,
+        "valid_from": summary.valid_from.isoformat() if summary.valid_from else None,
+        "valid_to": summary.valid_to.isoformat() if summary.valid_to else None,
+        "status": summary.status,
+        "severity": summary.severity,
+    }
 
 
 def create_app(runtime: AgentRuntime, reviewer_key: str | None) -> FastAPI:
@@ -41,14 +83,29 @@ def create_app(runtime: AgentRuntime, reviewer_key: str | None) -> FastAPI:
     def ask(request: AskRequest) -> AgentAnswer:
         return runtime.ask(request.question, request.thread_id)
 
+    ingest_lock = threading.Lock()  # sync endpoints run in a thread pool
+
     @app.post("/ingest")
     def ingest() -> dict[str, Any]:
-        report = runtime.ingest()
+        with ingest_lock:
+            return report_payload(runtime.ingest())
+
+    @app.post("/documents")
+    def add_doc(request: DocumentRequest) -> dict[str, Any]:
+        if runtime.data_dir is None:
+            raise HTTPException(503, "this runtime has no data directory to write documents to")
+        try:
+            with ingest_lock:
+                result = add_document(
+                    runtime.data_dir, request.filename, request.text, request.kind, runtime.ingest
+                )
+        except DocumentError as exc:
+            raise HTTPException(422, str(exc)) from None
         return {
-            "indexed": report.indexed,
-            "skipped": report.skipped,
-            "removed": report.removed,
-            "flagged": report.flagged,
+            "source": result.source,
+            "replaced": result.replaced,
+            "document": document_payload(result.summary),
+            **report_payload(result.report),
         }
 
     @app.get("/approvals", dependencies=[Depends(reviewer)])

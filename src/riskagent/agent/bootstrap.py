@@ -78,6 +78,7 @@ class AgentRuntime:
         ingest_report: IngestReport,
         traces: RecentTraceWriter,
         today: Callable[[], date],
+        data_dir: Path | None = None,
     ) -> None:
         self.agent = agent
         self.store = store
@@ -87,6 +88,7 @@ class AgentRuntime:
         self.ingest_report = ingest_report
         self.traces = traces
         self.today = today
+        self.data_dir = data_dir
 
     def ask(self, question: str, thread_id: str = "default") -> AgentAnswer:
         return self.agent.ask(question, thread_id)
@@ -147,6 +149,7 @@ def build_runtime(
         ingest_report,
         traces,
         clock,
+        config.data_dir,
     )
 
 
