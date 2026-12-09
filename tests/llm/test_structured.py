@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 from pydantic import BaseModel
 
@@ -13,9 +15,19 @@ class Scripted:
     def __init__(self, *texts: str) -> None:
         self._texts = list(texts)
         self.users: list[str] = []
+        self.schemas: list[dict[str, Any] | None] = []
 
-    def complete(self, *, system: str, user: str, task: str, max_tokens: int = 2048) -> LLMResponse:
+    def complete(
+        self,
+        *,
+        system: str,
+        user: str,
+        task: str,
+        max_tokens: int = 2048,
+        response_schema: dict[str, Any] | None = None,
+    ) -> LLMResponse:
         self.users.append(user)
+        self.schemas.append(response_schema)
         return LLMResponse(text=self._texts.pop(0), model="m", input_tokens=5, output_tokens=3)
 
 
@@ -53,3 +65,9 @@ def test_raises_after_retries_are_exhausted() -> None:
     llm = Scripted("x", "y")
     with pytest.raises(StructuredOutputError):
         complete_structured(llm, Answer, system="s", user="u", task="t", retries=1)
+
+
+def test_the_models_json_schema_is_passed_to_the_client() -> None:
+    llm = Scripted('{"value": 3}')
+    complete_structured(llm, Answer, system="s", user="u", task="t")
+    assert llm.schemas == [Answer.model_json_schema()]

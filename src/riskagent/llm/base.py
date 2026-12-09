@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 
 class LLMError(Exception):
@@ -33,5 +33,14 @@ class LLMResponse:
 
 class LLMClient(Protocol):
     def complete(
-        self, *, system: str, user: str, task: str, max_tokens: int = 2048
-    ) -> LLMResponse: ...
+        self,
+        *,
+        system: str,
+        user: str,
+        task: str,
+        max_tokens: int = 2048,
+        response_schema: dict[str, Any] | None = None,
+    ) -> LLMResponse:
+        """``response_schema`` (JSON Schema of the expected answer) is a hint: clients that can
+        constrain decoding with it do so, the others ignore it."""
+        ...

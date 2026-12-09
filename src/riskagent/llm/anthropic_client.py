@@ -22,7 +22,15 @@ class AnthropicClient:
         # Retries are owned by ResilientLLM, so the SDK's own retrying is disabled.
         self._client = client or anthropic.Anthropic(api_key=api_key, max_retries=0)
 
-    def complete(self, *, system: str, user: str, task: str, max_tokens: int = 2048) -> LLMResponse:
+    def complete(
+        self,
+        *,
+        system: str,
+        user: str,
+        task: str,
+        max_tokens: int = 2048,
+        response_schema: dict[str, Any] | None = None,
+    ) -> LLMResponse:
         try:
             message = self._client.messages.create(
                 model=self._model,

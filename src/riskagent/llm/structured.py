@@ -49,8 +49,15 @@ def complete_structured[M: BaseModel](
     responses: list[LLMResponse] = []
     prompt = user
     last_error = "unknown error"
+    schema = model_cls.model_json_schema()
     for _ in range(retries + 1):
-        response = llm.complete(system=system, user=prompt, task=task, max_tokens=max_tokens)
+        response = llm.complete(
+            system=system,
+            user=prompt,
+            task=task,
+            max_tokens=max_tokens,
+            response_schema=schema,
+        )
         responses.append(response)
         try:
             return model_cls.model_validate(parse_json_object(response.text)), responses

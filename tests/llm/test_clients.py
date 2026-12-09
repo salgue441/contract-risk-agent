@@ -80,7 +80,7 @@ class Flaky:
         self._error = error or LLMProviderError("boom")
         self._model = model
 
-    def complete(self, *, system: str, user: str, task: str, max_tokens: int = 2048) -> LLMResponse:
+    def complete(self, **_: Any) -> LLMResponse:
         self.calls += 1
         if self.calls <= self.failures:
             raise self._error

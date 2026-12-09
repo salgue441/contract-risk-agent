@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from riskagent.context.builder import ApproxTokenCounter
 from riskagent.llm.base import LLMProviderError, LLMResponse
@@ -27,7 +28,15 @@ class MockLLM:
         self._counter = ApproxTokenCounter()
         self.calls: list[MockCall] = []
 
-    def complete(self, *, system: str, user: str, task: str, max_tokens: int = 2048) -> LLMResponse:
+    def complete(
+        self,
+        *,
+        system: str,
+        user: str,
+        task: str,
+        max_tokens: int = 2048,
+        response_schema: dict[str, Any] | None = None,
+    ) -> LLMResponse:
         self.calls.append(MockCall(task=task, system=system, user=user))
         if callable(self._responses):
             text = self._responses(task, user)
