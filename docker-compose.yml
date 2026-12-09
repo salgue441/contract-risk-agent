@@ -1,0 +1,35 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: riskagent
+      POSTGRES_PASSWORD: riskagent
+      POSTGRES_DB: riskagent
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U riskagent"]
+      interval: 3s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      args:
+        EXTRAS: ${EXTRAS:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      STORE: pgvector
+      DATABASE_URL: postgresql://riskagent:riskagent@db:5432/riskagent
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_MODE: ${LLM_MODE:-}
+      REVIEWER_API_KEY: ${REVIEWER_API_KEY:-}
+      RISKAGENT_TRACES_DIR: /traces
+    volumes: ["traces:/traces"]
+    ports: ["8000:8000"]
+
+volumes:
+  pgdata:
+  traces:
