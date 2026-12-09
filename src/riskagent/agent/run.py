@@ -26,6 +26,11 @@ class RunContext:
     clauses: dict[str, list[Chunk]] = field(default_factory=dict)
     parties: dict[str, Chunk] = field(default_factory=dict)
     policy_hits: dict[str, list[RetrievalHit]] = field(default_factory=dict)
+    # contract id -> clause chunk id -> policies retrieved for that clause (clause-mode review)
+    clause_hits: dict[str, dict[str, list[RetrievalHit]]] = field(default_factory=dict)
+    # clause chunk id -> error code, for clauses whose model call failed (incomplete review)
+    failed_clauses: dict[str, str] = field(default_factory=dict)
+    failures: list[str] = field(default_factory=list)
     valid_policies: list[Chunk] | None = None
     drafts: dict[str, list[Finding]] = field(default_factory=dict)
     accepted: dict[str, list[Finding]] = field(default_factory=dict)

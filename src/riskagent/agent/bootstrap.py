@@ -24,7 +24,7 @@ from riskagent.guards.injection import InjectionScanner
 from riskagent.ingest.service import IngestReport, IngestService
 from riskagent.llm.base import LLMClient, LLMResponse
 from riskagent.llm.factory import build_llm
-from riskagent.llm.mock import MockLLM
+from riskagent.llm.mock import MOCK_DEFAULTS, MockLLM
 from riskagent.llm.pricing import estimate_cost
 from riskagent.llm.prompts import PromptLoader
 from riskagent.obs.tracer import JsonlTraceWriter, RecentTraceWriter, TraceWriter
@@ -118,7 +118,10 @@ def build_runtime(
     if llm is None:
         mock = None
         if config.llm.primary.provider == "mock":
-            mock = MockLLM(json.loads(_mock_path(config).read_text(encoding="utf-8")))
+            mock = MockLLM(
+                json.loads(_mock_path(config).read_text(encoding="utf-8")),
+                defaults=MOCK_DEFAULTS,
+            )
         llm = build_llm(config.llm, env, mock, config.ollama)
 
     prompts = PromptLoader(config.prompts_dir, config.prompts_version)
@@ -130,11 +133,19 @@ def build_runtime(
         ),
         router=RuleIntentRouter(),
         resolver=EntityResolver(store),
-        judge=ContractJudge(llm, prompts, budget, counter, config.llm.max_output_tokens),
+        judge=ContractJudge(
+            llm,
+            prompts,
+            budget,
+            counter,
+            config.llm.max_output_tokens,
+            confirm_findings=config.review.confirm_findings,
+        ),
         qa=PolicyQAService(llm, prompts, budget, counter, config.llm.max_output_tokens),
         registry=registry,
         cost_of=_cost_function(config),
         top_k_policies=config.retrieval.top_k_policies,
+        review_mode=config.review.mode,
     )
     graph = build_graph(AgentNodes(deps), checkpointer or MemorySaver())
     clock = today or date.today

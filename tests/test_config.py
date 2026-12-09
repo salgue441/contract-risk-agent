@@ -46,7 +46,7 @@ def test_database_url_selects_pgvector_store(tmp_path: Path) -> None:
 
 def test_missing_file_gives_defaults() -> None:
     config = load_config(Path("/nonexistent/app.yaml"), env={})
-    assert config.prompts_version == "v1"
+    assert config.prompts_version == "v2"
     assert config.llm.primary.provider == "ollama"
     assert config.embeddings.provider == "ollama"
     assert config.embeddings.model == "bge-m3"
@@ -92,3 +92,10 @@ def test_review_mode_rejects_unknown_values(tmp_path: Path) -> None:
     path.write_text("review: {mode: paragraph}\n", encoding="utf-8")
     with pytest.raises(ValidationError):
         load_config(path, env={})
+
+
+def test_shipped_config_reviews_by_clause_with_the_v2_prompts() -> None:
+    config = load_config(Path("config/app.yaml"), env={})
+    assert config.review.mode == "clause"
+    assert config.review.confirm_findings is True
+    assert config.prompts_version == "v2"

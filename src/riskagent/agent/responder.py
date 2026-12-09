@@ -98,6 +98,8 @@ def compose_answer(
             f"No pude completar el análisis con el modelo ({_ERRORS.get(run.error, run.error)}). "
             "Lo siguiente proviene solo de verificaciones deterministas.",
         )
+    elif run.failed_clauses:
+        lines.insert(0, _incomplete_notice(run))
     if rejected:
         run.warn(
             f"{rejected} hallazgo(s) se descartaron porque sus citas no pudieron verificarse "
@@ -120,6 +122,20 @@ def compose_answer(
         pending_request_id=next(iter(run.pending.values()), None),
         rejected_findings=rejected,
         error=run.error,
+        incomplete=bool(run.failed_clauses) and run.error is None,
+        failed_clauses=list(run.failed_clauses),
+    )
+
+
+def _incomplete_notice(run: RunContext) -> str:
+    labels = ", ".join(
+        f"{chunk_id.partition('/')[0]} cláusula {chunk_id.partition('/')[2]}"
+        for chunk_id in run.failed_clauses
+    )
+    return (
+        f"REVISIÓN INCOMPLETA: no pude analizar con el modelo: {labels}. Los hallazgos que siguen "
+        "cubren solo el resto del contrato; la ausencia de hallazgos en esas cláusulas no "
+        "significa que cumplan las políticas."
     )
 
 
@@ -148,7 +164,13 @@ def _contract_lines(
     for contract_id in known:
         mine = [f for f in findings if f.contract_id == contract_id]
         if intent is Intent.REVIEW:
-            if not mine and run.error is None:
+            failed = [c for c in run.failed_clauses if c.startswith(f"{contract_id}/")]
+            if not mine and failed and run.error is None:
+                lines.append(
+                    f"Contrato {contract_id}: no encontré incumplimientos en las cláusulas que sí "
+                    "pude revisar, pero la revisión está incompleta."
+                )
+            elif not mine and run.error is None:
                 lines.append(
                     f"Contrato {contract_id}: no encontré incumplimientos verificables de las "
                     "políticas vigentes."

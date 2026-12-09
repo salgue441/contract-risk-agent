@@ -80,7 +80,7 @@ class AppConfig(BaseModel):
     embeddings: EmbeddingConfig = Field(default_factory=EmbeddingConfig)
     store: StoreConfig = Field(default_factory=StoreConfig)
     review: ReviewConfig = Field(default_factory=ReviewConfig)
-    prompts_version: str = "v1"
+    prompts_version: str = "v2"
     data_dir: Path = Path("data")
     prompts_dir: Path = Path("config/prompts")
     traces_dir: Path = Path("traces")

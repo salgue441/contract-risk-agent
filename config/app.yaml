@@ -53,4 +53,4 @@ review:
   #   model that handles long inputs and many simultaneous findings).
   mode: clause
 
-prompts_version: v1
+prompts_version: v2
